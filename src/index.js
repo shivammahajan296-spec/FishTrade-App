@@ -1,5 +1,6 @@
 // FishTrade Worker: D1-backed shared SQLite ledger with optimistic locking.
 import { handleFinancialApi } from './financial.js';
+import { handleDevApi, logRequest } from './dev.js';
 const encoder = new TextEncoder();
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {status, headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});
@@ -13,11 +14,18 @@ function validData(d){if(!d||typeof d!=='object'||!['purchases','sales','contrib
  for(const row of d.contributions)if(!(row.amount>=0&&Number.isFinite(row.amount)))return false;
  for(const row of d.sales){if(!Array.isArray(row.items)||row.items.length>200||!Number.isFinite(Number(row.collected))||Number(row.collected)<0)return false;for(const item of row.items)if(typeof item.name!=='string'||!Number.isFinite(Number(item.qty))||Number(item.qty)<0||!Number.isFinite(Number(item.rate))||Number(item.rate)<0)return false}
  return d.prices.every(x=>typeof x.name==='string'&&x.name.length<200&&(x.cost==null||Number.isFinite(Number(x.cost))&&Number(x.cost)>=0)&&(x.sell==null||Number.isFinite(Number(x.sell))&&Number(x.sell)>=0));}
-export default {async fetch(request,env){const url=new URL(request.url),method=request.method;
+async function handleRequest(request,env){const url=new URL(request.url),method=request.method;
  try{
   if(url.pathname.startsWith('/api/')){
-   if(!env.DB||!env.APP_PASSWORD||!env.SESSION_SECRET)return json({error:'Server setup incomplete: configure D1 binding and secrets.'},503);
+   if(!env.DB||!env.SESSION_SECRET)return json({error:'Server setup incomplete: configure D1 binding and session secret.'},503);
    if(!sameOrigin(request))return json({error:'Cross-origin operation denied'},403);
+   if(url.pathname.startsWith('/api/dev/')){
+    try{return await handleDevApi(request,env,url)}catch(e){
+     if(/no such table:\s*(request_logs|dev_login_attempts)/i.test(String(e)))return json({error:'Developer dashboard migration is not applied. Run npm run migrate:remote, then refresh.'},503);
+     throw e;
+    }
+   }
+   if(!env.APP_PASSWORD)return json({error:'Server setup incomplete: configure the app password.'},503);
    if(url.pathname==='/api/login' && method==='POST'){
     const ip=(request.headers.get('CF-Connecting-IP')||'unknown').slice(0,80);const windowStart=Date.now()-15*60*1000;
     const attempt=await env.DB.prepare('SELECT attempts, first_at FROM login_attempts WHERE ip=?').bind(ip).first();
@@ -51,7 +59,11 @@ export default {async fetch(request,env){const url=new URL(request.url),method=r
    if(financialResponse)return financialResponse;
    return json({error:'Route not found'},404);
   }
+  if(url.pathname==='/dev'||url.pathname==='/dev/')return env.ASSETS.fetch(new Request(new URL('/dev.html',request.url),request));
   if(method!=='GET'&&method!=='HEAD')return new Response('Method Not Allowed',{status:405});
+  if(url.pathname==='/')return env.ASSETS.fetch(new Request(new URL('/index.html',request.url),request));
   return env.ASSETS.fetch(request);
  }catch(e){console.error(e);return json({error:'Database or service error. Check Cloudflare Workers logs.'},500)}
-}};
+}
+
+export default {async fetch(request,env,ctx){const started=Date.now(),response=await handleRequest(request,env);if(ctx?.waitUntil)ctx.waitUntil(logRequest(request,env,response,Date.now()-started));else await logRequest(request,env,response,Date.now()-started);return response}};

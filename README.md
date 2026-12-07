@@ -12,9 +12,10 @@ A mobile-friendly fish business ledger running on Cloudflare Workers with Cloudf
 - Single shared sign-in password, secure HttpOnly session cookies, 7-day sessions
 - Optimistic version check to prevent silent overwrites by other browsers
 - Professional A4 invoice creation, draft/finalized workflow, controlled corrections, permanent deletion of drafts, voids and eligible finalized invoices, and PDF downloads
-- Debtor and creditor ledgers with bulk payments, manual or oldest-first allocation and unapplied advances
+- Debtor and creditor ledgers with editable/deletable payments, bulk payments, manual or oldest-first allocation and unapplied advances
 - Receivables, payables, payment and overdue-invoice dashboard metrics
 - Ten-second authenticated change polling plus refresh-on-focus for multi-device financial updates
+- Password-protected `/dev` diagnostics with request status, response time, IP, device, browser, OS and Cloudflare location (30-day retention)
 - Initial data: **9 purchases, 8 invoices, 8 contribution rows, 6 fish prices**, sourced from the provided ledger
 
 ## Invoice and ledger data model
@@ -41,7 +42,7 @@ Do not recreate the existing D1 database. Back it up before applying a productio
 - Node.js 20 or newer and a terminal (Mac / Windows / Linux)
 - No domain purchase required. A free `.workers.dev` link is assigned upon deployment.
 
-## Deploy in about 8 steps
+## Deploy in about 9 steps
 
 1. Extract this ZIP into a folder named `fishtrade-cloudflare`. Open a terminal in that folder.
 2. Install tooling:
@@ -82,7 +83,13 @@ Do not recreate the existing D1 database. Back it up before applying a productio
    npx wrangler secret put SESSION_SECRET
    ```
 
-8. Publish the live site:
+8. Set a separate developer-console password. This value is entered at `/dev` and must not be committed to source:
+
+   ```sh
+   npx wrangler secret put DEV_PASSWORD
+   ```
+
+9. Publish the live site:
 
    ```sh
    npm run deploy
@@ -110,11 +117,11 @@ Use the app's **Settings → Download JSON backup** on a regular schedule. You c
 
 This is a functional **small-group starter**, not a full enterprise ERP. All partners share **one** password, so edits cannot be attributed to individual partners, and everyone has full edit privileges. For distinct partner accounts, per-person access levels, or an edit audit log, extend the authentication and database schema before wide rollout. The app cannot guarantee real-time simultaneous collaboration: conflicting updates produce a visible error, and the unsaved editor can be exported as a JSON backup before refreshing. Transactions are stored on Cloudflare's infrastructure, not in a downloadable `.sqlite` file inside the app.
 
-Keep backup exports private because they contain business financial data. Rotate the shared password promptly if it is exposed, and rotate SESSION_SECRET to invalidate existing sessions.
+Keep backup exports private because they contain business financial data. The developer console stores visitor IP addresses and user-agent-derived device details for 30 days; disclose this collection as required by your privacy policy and applicable law. It never stores passwords, cookies, authorization headers or request bodies. Rotate the shared password promptly if it is exposed, and rotate SESSION_SECRET to invalidate existing sessions.
 
 ## Local development (optional)
 
-To run on localhost, apply the migration locally first: `npm run migrate:local`. Then create a `.dev.vars` file with `APP_PASSWORD=...` and `SESSION_SECRET=...` (never commit or upload secrets). Run `npm run dev`. Your deployed database and local DB are separate.
+To run on localhost, apply the migration locally first: `npm run migrate:local`. Then create a `.dev.vars` file with `APP_PASSWORD=...`, `DEV_PASSWORD=...` and `SESSION_SECRET=...` (never commit or upload secrets). Run `npm run dev`. Your deployed database and local DB are separate.
 
 ## Relevant documentation
 
