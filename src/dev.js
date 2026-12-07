@@ -27,11 +27,31 @@ async function developerAuthenticated(request, env) {
   let diff=0;for(let j=0;j<mac.length;j++)diff|=expected.charCodeAt(j)^mac.charCodeAt(j);return diff===0;
 }
 
-function deviceInfo(userAgent) {
-  const ua=String(userAgent||'');
-  const device=/ipad|tablet|kindle|silk/i.test(ua)?'Tablet':/mobile|iphone|ipod|android/i.test(ua)?'Phone':'Computer';
-  const browser=/edg\//i.test(ua)?'Edge':/opr\//i.test(ua)?'Opera':/chrome\//i.test(ua)?'Chrome':/safari\//i.test(ua)&&!/chrome/i.test(ua)?'Safari':/firefox\//i.test(ua)?'Firefox':'Other';
-  const os=/iphone|ipad|ipod/i.test(ua)?'iOS':/android/i.test(ua)?'Android':/windows/i.test(ua)?'Windows':/mac os x|macintosh/i.test(ua)?'macOS':/linux/i.test(ua)?'Linux':'Other';
+export function deviceInfo(userAgent) {
+  const ua=String(userAgent||''),ipad=/ipad/i.test(ua)||(/macintosh/i.test(ua)&&/mobile/i.test(ua));
+  let device='Other device';
+  if(/bot|crawler|spider|slurp|facebookexternalhit/i.test(ua))device='Bot / crawler';
+  else if(/iphone/i.test(ua))device='iPhone';
+  else if(ipad)device='iPad';
+  else if(/ipod/i.test(ua))device='iPod touch';
+  else if(/android/i.test(ua)&&/mobile/i.test(ua))device='Android phone';
+  else if(/android/i.test(ua))device='Android tablet';
+  else if(/kindle|silk/i.test(ua))device='Kindle tablet';
+  else if(/cros/i.test(ua))device='Chromebook';
+  else if(/windows/i.test(ua))device='Windows PC';
+  else if(/macintosh|mac os x/i.test(ua))device='Mac';
+  else if(/smart-tv|smarttv|hbbtv|appletv|googletv/i.test(ua))device='Smart TV';
+  else if(/linux/i.test(ua))device='Linux computer';
+
+  const browser=/edgios|edga|edg\//i.test(ua)?'Edge':/samsungbrowser/i.test(ua)?'Samsung Internet':/crios|chrome\//i.test(ua)?'Chrome':/fxios|firefox\//i.test(ua)?'Firefox':/opios|opr\//i.test(ua)?'Opera':/safari\//i.test(ua)?'Safari':'Other';
+  const ios=ua.match(/(?:cpu (?:iphone )?os|iphone os) ([\d_]+)/i),android=ua.match(/android\s([\d.]+)/i),mac=ua.match(/mac os x\s([\d_]+)/i);
+  let os='Other';
+  if(/iphone|ipod/i.test(ua)||ipad)os='iOS'+(ios?' '+ios[1].replaceAll('_','.'):'');
+  else if(/android/i.test(ua))os='Android'+(android?' '+android[1]:'');
+  else if(/cros/i.test(ua))os='ChromeOS';
+  else if(/windows/i.test(ua))os='Windows';
+  else if(/macintosh|mac os x/i.test(ua))os='macOS'+(mac?' '+mac[1].replaceAll('_','.'):'');
+  else if(/linux/i.test(ua))os='Linux';
   return {device,browser,os};
 }
 
@@ -71,7 +91,7 @@ async function logs(url, env) {
   const limit=Math.min(200,Math.max(10,Number(url.searchParams.get('limit')||100))),offset=Math.max(0,Number(url.searchParams.get('offset')||0));
   const search=String(url.searchParams.get('search')||'').trim().slice(0,100),kind=url.searchParams.get('kind')||'all';
   const clauses=[],bindings=[];
-  if(search){clauses.push('(path LIKE ? OR ip_address LIKE ? OR browser LIKE ? OR operating_system LIKE ?)');const q='%'+search+'%';bindings.push(q,q,q,q)}
+  if(search){clauses.push('(path LIKE ? OR ip_address LIKE ? OR device_type LIKE ? OR browser LIKE ? OR operating_system LIKE ?)');const q='%'+search+'%';bindings.push(q,q,q,q,q)}
   if(kind==='errors')clauses.push('status_code>=400');
   if(kind==='security')clauses.push("(path IN ('/api/login','/api/logout','/api/dev/login') OR status_code IN (401,403,429))");
   const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
